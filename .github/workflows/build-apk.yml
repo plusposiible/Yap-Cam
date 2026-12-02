@@ -14,15 +14,17 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # ubuntu-latest already ships the Android SDK (ANDROID_HOME set,
-      # licenses pre-accepted) — no separate SDK-setup action needed.
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x android-app/gradlew
+      # The project's own gradle-wrapper.jar was never generated (needs
+      # network access that wasn't available when this repo was put
+      # together), so install Gradle directly here instead of relying on
+      # ./gradlew. ubuntu-latest already ships the Android SDK.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
 
       - name: Build debug APK
         working-directory: android-app
-        run: ./gradlew assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
