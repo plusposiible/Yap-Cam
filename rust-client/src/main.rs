@@ -34,8 +34,8 @@ struct Args {
     #[arg(long, default_value_t = 720)]
     height: u32,
 
-    #[arg(long, default_value_t = 30)]
-    fps: i32,
+    #[arg(long, default_value_t = 30.0)]
+    fps: f32,
 }
 
 fn main() -> Result<()> {
@@ -131,7 +131,14 @@ fn stream_once(args: &Args, cam: &VirtualCamera, running: &AtomicBool) -> Result
             rgb
         };
 
-        cam.send_frame(resized.as_raw())?;
+        // softcam/DirectShow expects BGR24, not RGB24 — swap the R and B
+        // bytes of each pixel before handing the buffer over.
+        let mut bgr = resized.into_raw();
+        for px in bgr.chunks_exact_mut(3) {
+            px.swap(0, 2);
+        }
+
+        cam.send_frame(&bgr)?;
     }
     Ok(())
 }

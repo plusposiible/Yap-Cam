@@ -1,15 +1,18 @@
 // Links against the softcam import library.
 //
-// softcam (https://github.com/jrunyen/softcam) is a standalone virtual-webcam
-// DLL with a plain C "Sender API". After building it yourself (see the main
-// README), copy:
-//   - its import library (softcam.lib, from dist/lib/x64) into vendor/lib/
-//   - softcam.dll (from dist/bin/x64) next to this crate's built .exe, or
-//     anywhere on PATH, at runtime
+// softcam (https://github.com/tshino/softcam) is a DirectShow-based virtual
+// webcam with a plain C "Sender API". Building its softcam.sln (Release,
+// x64) in Visual Studio produces, via its own post-build step:
+//   - dist/lib/x64/softcam.lib  (import library — copy into vendor/lib/)
+//   - dist/bin/x64/softcam.dll  (must sit next to this crate's built .exe,
+//     or anywhere on PATH, at runtime)
+//   - dist/include/softcam/softcam.h (the real header softcam_ffi.rs was
+//     hand-verified against)
 //
+// The project's CI (.github/workflows/build-windows-client.yml) does exactly
+// this on a windows-latest runner and copies softcam.lib here automatically.
 // This build script only wires up the link search path; it does not fetch or
-// build softcam itself (that needs Visual Studio and is done on your machine,
-// not in here).
+// build softcam itself.
 
 fn main() {
     let vendor_lib_dir = std::env::var("SOFTCAM_LIB_DIR").unwrap_or_else(|_| "vendor/lib".into());

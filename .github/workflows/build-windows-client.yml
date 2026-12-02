@@ -1,0 +1,123 @@
+name: Build Windows Client
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: microsoft/setup-msbuild@v2
+
+      # softcam (https://github.com/tshino/softcam) provides no prebuilt
+      # binaries — it must be compiled from source with MSVC. windows-latest
+      # already ships VS2022 + the Windows SDK, so no extra install needed.
+      - name: Clone softcam
+        run: git clone --depth 1 https://github.com/tshino/softcam.git softcam-src
+
+      - name: Build softcam.dll (Release, x64)
+        working-directory: softcam-src
+        run: msbuild softcam.sln /p:Configuration=Release /p:Platform=x64 /m
+
+      - name: Build softcam_installer.exe (Release, x64)
+        working-directory: softcam-src
+        run: msbuild examples/softcam_installer/softcam_installer.sln /p:Configuration=Release /p:Platform=x64 /m
+
+      - name: Stage softcam's import library for the Rust build
+        run: |
+          New-Item -ItemType Directory -Force -Path rust-client/vendor/lib | Out-Null
+          Copy-Item softcam-src/dist/lib/x64/softcam.lib rust-client/vendor/lib/softcam.lib
+
+      - name: Build yapcam-client.exe
+        working-directory: rust-client
+        run: cargo build --release
+
+      - name: Assemble Windows client package
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/windows | Out-Null
+          Copy-Item rust-client/target/release/yapcam-client.exe dist/windows/
+          Copy-Item softcam-src/dist/bin/x64/softcam.dll dist/windows/
+          Copy-Item softcam-src/examples/softcam_installer/x64/Release/softcam_installer.exe dist/windows/
+
+      - name: Write install script
+        shell: bash
+        run: |
+          cat > dist/windows/install.bat <<'EOF'
+          @echo off
+          REM Yap Cam desktop client - one-time setup.
+          REM Registers the softcam virtual webcam driver with Windows.
+          REM softcam_installer.exe requests its own Administrator elevation
+          REM (UAC prompt) - that is expected, click Yes.
+          pushd %~dp0
+          echo Registering the Yap Cam virtual webcam driver...
+          softcam_installer.exe register "%~dp0softcam.dll"
+          if %ERRORLEVEL% == 0 (
+            echo.
+            echo Done. The virtual webcam is now registered as "DirectShow Softcam".
+            echo You can now run run.bat whenever you plug in your phone.
+          ) else (
+            echo.
+            echo Registration was canceled or failed. Re-run install.bat as Administrator.
+          )
+          popd
+          pause
+          EOF
+
+          cat > dist/windows/run.bat <<'EOF'
+          @echo off
+          REM Run this with your phone plugged in via USB and the Yap Cam app open.
+          pushd %~dp0
+          yapcam-client.exe %*
+          popd
+          pause
+          EOF
+
+          cat > dist/windows/README.txt <<'EOF'
+          Yap Cam - Windows desktop client
+          ================================
+
+          One-time setup
+          ---------------
+          1. Install "Android platform-tools" (gives you the `adb` command) if you
+             don't already have it: https://developer.android.com/tools/releases/platform-tools
+             Unzip it anywhere and add that folder to your PATH, or just drop
+             adb.exe (and its two .dll files) into this same folder.
+          2. Double-click install.bat. Click "Yes" on the Windows security (UAC)
+             prompt - this registers the virtual webcam driver with Windows.
+             You only need to do this once.
+
+          Every time you want to use it
+          ------------------------------
+          1. Plug your phone into this PC with a USB cable.
+          2. On the phone, allow the "Allow USB debugging" prompt if it appears.
+          3. Open the Yap Cam app on the phone.
+          4. Double-click run.bat on this PC.
+          5. In Zoom/Teams/OBS/etc, pick "DirectShow Softcam" as your camera.
+
+          Troubleshooting
+          ----------------
+          - "scCreateCamera returned null": run.bat is already running elsewhere,
+            or install.bat wasn't completed. Close other copies of run.bat and
+            re-run install.bat.
+          - "could not connect - is the Yap Cam app open": open the app on the
+            phone before running run.bat.
+          - "'adb' is not recognized": adb.exe isn't on PATH - see step 1 above.
+          - "adb forward failed": enable USB debugging in the phone's Developer
+            options, and accept the authorization prompt on the phone.
+          EOF
+
+      - name: Commit built client into repo
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add dist/windows
+          git commit -m "Add built Windows client [skip ci]" || echo "Nothing to commit"
+          git push
