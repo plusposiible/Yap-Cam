@@ -3,6 +3,9 @@ name: Build APK
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,7 +29,16 @@ jobs:
         working-directory: android-app
         run: gradle assembleDebug --no-daemon
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: yapcam-debug-apk
-          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+      # actions/upload-artifact's download URL redirects through Azure Blob
+      # Storage, which isn't reachable from where this gets picked up, so
+      # commit the APK straight into the repo instead — a plain git pull
+      # works everywhere.
+      - name: Commit built APK to repo
+        run: |
+          mkdir -p dist
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk dist/yapcam-debug.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add dist/yapcam-debug.apk
+          git commit -m "Add built debug APK [skip ci]" || echo "Nothing to commit"
+          git push
