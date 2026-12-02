@@ -22,13 +22,25 @@ jobs:
       - name: Clone softcam
         run: git clone --depth 1 https://github.com/tshino/softcam.git softcam-src
 
+      # Build softcam.vcxproj directly rather than the whole softcam.sln:
+      # the solution also includes core_tests/dll_tests projects that pull
+      # googletest via a NuGet package restore step this runner can't do,
+      # which fails the overall `msbuild softcam.sln` even though the
+      # softcam.dll project itself (and its two ProjectReference deps,
+      # BaseClasses and softcamcore, declared directly in its own vcxproj)
+      # builds fine on its own.
+      # Building the .vcxproj directly (bypassing the .sln) means MSBuild
+      # never gets a $(SolutionDir), which both this project's OutDir and
+      # its post-build "copy into dist/" step depend on - so set it
+      # explicitly to the same value it would have had from each project's
+      # own .sln.
       - name: Build softcam.dll (Release, x64)
         working-directory: softcam-src
-        run: msbuild softcam.sln /p:Configuration=Release /p:Platform=x64 /m
+        run: msbuild src/softcam/softcam.vcxproj /p:Configuration=Release /p:Platform=x64 "/p:SolutionDir=${{ github.workspace }}\softcam-src\" /m
 
       - name: Build softcam_installer.exe (Release, x64)
         working-directory: softcam-src
-        run: msbuild examples/softcam_installer/softcam_installer.sln /p:Configuration=Release /p:Platform=x64 /m
+        run: msbuild examples/softcam_installer/softcam_installer.vcxproj /p:Configuration=Release /p:Platform=x64 "/p:SolutionDir=${{ github.workspace }}\softcam-src\examples\softcam_installer\" /m
 
       - name: Stage softcam's import library for the Rust build
         run: |
