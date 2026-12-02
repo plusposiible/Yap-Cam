@@ -1,0 +1,18 @@
+[package]
+name = "yapcam-client"
+version = "0.1.0"
+edition = "2021"
+description = "Desktop client for Yap Cam: pulls the phone's camera stream over USB (via adb forward) and feeds it into a virtual webcam."
+
+[[bin]]
+name = "yapcam-client"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+ctrlc = "3"
+anyhow = "1"
+
+[profile.release]
+opt-level = 3
